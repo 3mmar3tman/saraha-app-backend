@@ -1,4 +1,5 @@
-
+const generateOTP = require("../utils/generateOTP");
+const sendEmail = require("../utils/sendEmail");
 const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 const User = require("../models/user.model");
@@ -45,6 +46,12 @@ const register = async (req, res, next) => {
       isVerified: false,
     });
 
+    await sendEmail({
+        to: user.email,
+        subject: "Saraha - Verify Your Email",
+        text: `Your email verification code is: ${otp}. This code expires in 10 minutes.`,
+     });
+
     // 7. Send response
     return res.status(201).json({
       success: true,
@@ -61,6 +68,40 @@ const register = async (req, res, next) => {
     return next(error);
   }
 };
+
+const verifyEmail = async (req, res, next) => {
+  try {
+    const { email, otp } = req.body;
+
+    if (!email || !otp) {
+      throw new AppError("Email and OTP are required", 400);
+    }
+
+    const user = await User.findOne({
+      email: email.toLowerCase(),
+      otp,
+      otpExpires: { $gt: new Date() },
+    });
+
+    if (!user) {
+      throw new AppError("Invalid or expired OTP", 400);
+    }
+
+    user.isVerified = true;
+    user.otp = undefined;
+    user.otpExpires = undefined;
+
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Email verified successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 
 const login = async (req, res, next) => {
   try {
@@ -82,6 +123,7 @@ const login = async (req, res, next) => {
       );
     }
 
+
     // 3. Compare password
     const isPasswordMatch = await bcrypt.compare(
       password,
@@ -100,11 +142,19 @@ const login = async (req, res, next) => {
         new AppError("Please verify your email first", 403)
       );
     }
+  const token = jwt.sign(
+    { id: user._id },
+       process.env.JWT_SECRET,
+    {
+    expiresIn: process.env.JWT_EXPIRES_IN || "7d",
+    }
+  );
    
     // 5. Success response
     return res.status(200).json({
       success: true,
       message: "Login successful",
+      token,
       user: {
         id: user._id,
         name: user.name,
@@ -276,10 +326,186 @@ const updateProfile = async (req, res, next) => {
   }
 };
 
+const forgotPassword = async (req, res, next) => {
+  try {
+    // 1. Get email from request
+    const { email } = req.body;
+
+    // 2. Find user
+    const user = await User.findOne({ email });
+
+    // 3. Generate a generic response
+    const response = {
+      success: true,
+      message: "If the account exists, a reset code will be sent.",
+    };
+
+    // Don't reveal whether an email is registered
+    if (!user) {
+      return res.status(200).json(response);
+    }
+
+    // 4. Generate OTP
+    const otp = generateOTP();
+
+    // 5. Hash OTP before saving
+    const hashedOTP = crypto
+      .createHash("sha256")
+      .update(otp)
+      .digest("hex");
+
+    // 6. Save OTP and expiration
+    user.passwordResetOTP = hashedOTP;
+
+    user.passwordResetOTPExpires = new Date(
+      Date.now() + 10 * 60 * 1000
+    );
+
+    // Invalidate previous reset attempts
+    user.passwordResetToken = null;
+    user.passwordResetTokenExpires = null;
+
+    await user.save();
+
+    // 7. Send OTP to email
+    await sendEmail({
+      to: user.email,
+      subject: "Saraha - Password Reset",
+      text: `Your password reset code is: ${otp}. It expires in 10 minutes.`,
+    });
+
+    // 8. Send response
+    return res.status(200).json(response);
+
+  } catch (error) {
+    next(error);
+  }
+};
+
+const verifyResetOTP = async (req, res, next) => {
+  try {
+    const { email, otp } = req.body;
+
+    if (!email || !otp) {
+      throw new AppError("Email and OTP are required", 400);
+    }
+
+    const hashedOTP = crypto
+      .createHash("sha256")
+      .update(otp)
+      .digest("hex");
+
+    const user = await User.findOne({
+      email,
+      passwordResetOTP: hashedOTP,
+      passwordResetOTPExpires: {
+        $gt: new Date(),
+      },
+    });
+
+    if (!user) {
+      throw new AppError("Invalid or expired OTP", 400);
+    }
+
+    const resetToken = crypto.randomBytes(32).toString("hex");
+
+    const hashedResetToken = crypto
+      .createHash("sha256")
+      .update(resetToken)
+      .digest("hex");
+
+    user.passwordResetToken = hashedResetToken;
+
+    user.passwordResetTokenExpires = new Date(
+      Date.now() + 10 * 60 * 1000
+    );
+
+    user.passwordResetOTP = null;
+    user.passwordResetOTPExpires = null;
+
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      message: "OTP verified successfully",
+      resetToken,
+    });
+
+  } catch (error) {
+    next(error);
+  }
+};
+
+const resetPassword = async (req, res, next) => {
+  try {
+    const { newPassword } = req.body;
+    const resetToken = req.headers["x-reset-token"];
+
+    // 1. Validate input
+    if (!resetToken || !newPassword) {
+      throw new AppError(
+        "Reset token and new password are required",
+        400
+      );
+    }
+
+    if (newPassword.length < 8) {
+      throw new AppError(
+        "Password must be at least 8 characters",
+        400
+      );
+    }
+
+    // 2. Hash reset token
+    const hashedResetToken = crypto
+      .createHash("sha256")
+      .update(resetToken)
+      .digest("hex");
+
+    // 3. Find user
+    const user = await User.findOne({
+      passwordResetToken: hashedResetToken,
+      passwordResetTokenExpires: {
+        $gt: new Date(),
+      },
+    });
+
+    if (!user) {
+      throw new AppError(
+        "Invalid or expired reset token",
+        400
+      );
+    }
+
+    // 4. Hash new password
+    user.password = await bcrypt.hash(newPassword, 12);
+
+    // 5. Clear reset token
+    user.passwordResetToken = null;
+    user.passwordResetTokenExpires = null;
+
+    // 6. Save changes
+    await user.save();
+
+    // 7. Response
+    res.status(200).json({
+      success: true,
+      message: "Password reset successfully",
+    });
+
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   register,
+  verifyEmail,
   login,
   googleLogin,
+  verifyResetOTP,
+  forgotPassword,
+  resetPassword,
   uploadProfilePicture,
   updateProfile,
 

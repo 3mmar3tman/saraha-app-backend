@@ -35,17 +35,46 @@ const sendMessage = async (req, res, next) => {
     next(error);
   }
 };
-
 const getMyMessages = async (req, res, next) => {
   try {
+    // 1. Get pagination values
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const limit = Math.min(
+      Math.max(Number(req.query.limit) || 10, 1),
+      100
+    );
+
+    // 2. Calculate skip
+    const skip = (page - 1) * limit;
+
+    // 3. Get total messages
+    const totalMessages = await Message.countDocuments({
+      receiver: req.user.id,
+    });
+
+    // 4. Get messages with pagination
     const messages = await Message.find({
       receiver: req.user.id,
     })
       .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
       .populate("sender", "name email");
 
+    // 5. Calculate total pages
+    const totalPages = Math.ceil(totalMessages / limit);
+
+    // 6. Send response
     res.status(200).json({
       success: true,
+      pagination: {
+        currentPage: page,
+        limit,
+        totalMessages,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPreviousPage: page > 1,
+      },
       results: messages.length,
       data: messages,
     });
@@ -54,4 +83,125 @@ const getMyMessages = async (req, res, next) => {
   }
 };
 
-module.exports = { sendMessage,getMyMessages };
+const markMessageAsRead = async (req, res, next) => {
+  try {
+    const { messageId } = req.params;
+
+    const message = await Message.findOne({
+      _id: messageId,
+      receiver: req.user.id,
+    });
+
+    if (!message) {
+      throw new AppError("Message not found", 404);
+    }
+
+    message.isRead = true;
+    await message.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Message marked as read",
+      data: message,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+const getSentMessages = async (req, res, next) => {
+  try {
+    console.log("Logged in user ID:", req.user._id);
+    console.log("Logged in user:", req.user.name);
+    // 1. Get pagination values
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const limit = Math.min(
+      Math.max(Number(req.query.limit) || 10, 1),
+      100
+    );
+
+    // 2. Calculate skip
+    const skip = (page - 1) * limit;
+
+    // 3. Count total sent messages
+    const totalMessages = await Message.countDocuments({
+      sender: req.user._id,
+    });
+
+    // 4. Get sent messages with pagination
+    const messages = await Message.find({
+      sender: req.user._id,
+    })
+      .populate("receiver", "name email")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit);
+
+    // 5. Calculate total pages
+    const totalPages = Math.ceil(totalMessages / limit);
+
+    // 6. Send response
+    res.status(200).json({
+      success: true,
+      pagination: {
+        currentPage: page,
+        limit,
+        totalMessages,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPreviousPage: page > 1,
+      },
+      results: messages.length,
+      data: messages,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+const getUnreadMessagesCount = async (req, res, next) => {
+  try {
+    const unreadCount = await Message.countDocuments({
+      receiver: req.user._id,
+      isRead: false,
+    });
+
+    res.status(200).json({
+      success: true,
+      unreadCount,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const deleteMessage = async (req, res, next) => {
+  try {
+    const { messageId } = req.params;
+
+    const message = await Message.findOne({
+      _id: messageId,
+      receiver: req.user.id,
+    });
+
+    if (!message) {
+      throw new AppError("Message not found", 404);
+    }
+
+    await Message.findByIdAndDelete(messageId);
+
+    res.status(200).json({
+      success: true,
+      message: "Message deleted successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = {
+   sendMessage,
+   getMyMessages,
+   getSentMessages,
+    markMessageAsRead ,
+    getUnreadMessagesCount,
+    deleteMessage,
+  };

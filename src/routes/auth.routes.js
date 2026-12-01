@@ -3,10 +3,16 @@ const router = express.Router();
 
 const { 
   register,
+  verifyEmail,
   login,
   googleLogin,
   uploadProfilePicture,
-  updateProfile } = require("../controllers/auth.controller");
+  updateProfile ,
+  forgotPassword,
+  verifyResetOTP,
+  resetPassword,  
+
+} = require("../controllers/auth.controller");
 const validate = require("../middlewares/validation.middleware");
 const { registerSchema,updateProfileSchema } = require("../validators/auth.validation");
 const upload = require("../middlewares/upload.middleware");
@@ -25,6 +31,7 @@ router.post(
   validate(registerSchema),
   register
 );
+router.post("/verify-email", verifyEmail);
 
 router.patch(
   "/profile",
@@ -35,6 +42,16 @@ router.patch(
 router.post("/login", login);
 
 router.post("/googleLogin", googleLogin);
+
+// Forgot Password
+router.post("/forgot-password", forgotPassword);
+
+// Verify OTP
+router.post("/verify-reset-otp", verifyResetOTP);
+
+// Reset Password
+router.patch("/reset-password", resetPassword);
+
 
 
 module.exports = router;
