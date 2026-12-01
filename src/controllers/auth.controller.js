@@ -6,6 +6,10 @@ const User = require("../models/user.model");
 const AppError = require("../utils/AppError");
 const googleClient = require("../config/google.config");
 const jwt = require("jsonwebtoken");
+const fs = require("fs");
+const path = require("path");
+
+
 
 const register = async (req, res, next) => {
   try {
@@ -81,7 +85,7 @@ const verifyEmail = async (req, res, next) => {
       email: email.toLowerCase(),
       otp,
       otpExpires: { $gt: new Date() },
-    });
+    }).select("+otp +otpExpires");
 
     if (!user) {
       throw new AppError("Invalid or expired OTP", 400);
@@ -115,7 +119,7 @@ const login = async (req, res, next) => {
     }
 
     // 2. Find user
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email }).select("+password +isVerified");
 
     if (!user) {
       return next(
@@ -264,34 +268,161 @@ const googleLogin = async (req, res, next) => {
 
 
 const uploadProfilePicture = async (req, res, next) => {
+  let profileUpdated = false;
+  let uploadedFilePath = null;
+
+  const uploadDir = path.resolve(
+    process.cwd(),
+    "uploads",
+    "profile"
+  );
+
+  // Ensure a file path is inside uploads/profile
+  const isInsideUploadDir = (filePath) => {
+    if (!filePath) return false;
+
+    const resolvedPath = path.resolve(filePath);
+    const relativePath = path.relative(uploadDir, resolvedPath);
+
+    return (
+      relativePath !== "" &&
+      !relativePath.startsWith("..") &&
+      !path.isAbsolute(relativePath)
+    );
+  };
+
+  // Safely delete a file inside uploads/profile only
+  const safeDeleteFile = async (filePath) => {
+    try {
+      if (isInsideUploadDir(filePath)) {
+        await fs.promises.unlink(filePath);
+      }
+    } catch (error) {
+      if (error.code !== "ENOENT") {
+        console.error("Profile image cleanup failed");
+      }
+    }
+  };
+
   try {
-    // 1. Check uploaded file
     if (!req.file) {
       return res.status(400).json({
+        success: false,
         message: "Profile picture is required",
       });
     }
 
-    // 2. Get image path
+    uploadedFilePath = path.resolve(req.file.path);
+
+    if (!isInsideUploadDir(uploadedFilePath)) {
+      const error = new Error("Invalid upload location");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    // 1. Verify actual file content using Magic Bytes
+    const { fileTypeFromFile } = await import("file-type");
+
+    const detectedType = await fileTypeFromFile(uploadedFilePath);
+
+    const allowedTypes = {
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".png": "image/png",
+      ".webp": "image/webp",
+    };
+
+    const extension = path
+      .extname(req.file.originalname)
+      .toLowerCase();
+
+    const expectedMimeType = allowedTypes[extension];
+
+    if (
+      !detectedType ||
+      !expectedMimeType ||
+      detectedType.mime !== expectedMimeType ||
+      req.file.mimetype !== detectedType.mime
+    ) {
+      const error = new Error(
+        "Invalid image content. Only genuine JPG, PNG, and WEBP images are allowed"
+      );
+
+      error.statusCode = 400;
+      throw error;
+    }
+
+    // 2. Get current user and old image path
+    const existingUser = await User.findById(req.user._id)
+      .select("profilePicture");
+
+    if (!existingUser) {
+      const error = new Error("User not found");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const oldImagePath = existingUser.profilePicture;
+
+    // 3. Update user with the new image
     const imagePath = `/uploads/profile/${req.file.filename}`;
 
-    // 3. Update user
-    const user = await User.findByIdAndUpdate(
+    const updatedUser = await User.findByIdAndUpdate(
       req.user._id,
       {
         profilePicture: imagePath,
       },
       {
         new: true,
+        runValidators: true,
       }
-    ).select("-password");
+    ).select("-password -otp -otpExpires");
 
-    // 4. Return response
-    res.status(200).json({
+    if (!updatedUser) {
+      const error = new Error("User not found");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    profileUpdated = true;
+
+    // 4. Delete old image only after successful DB update
+    if (
+      oldImagePath &&
+      oldImagePath.startsWith("/uploads/profile/")
+    ) {
+      const oldFilename = oldImagePath.slice(
+        "/uploads/profile/".length
+      );
+
+      // Accept only a filename, not a path containing directories
+      if (
+        oldFilename &&
+        path.basename(oldFilename) === oldFilename
+      ) {
+        const oldFilePath = path.resolve(
+          uploadDir,
+          oldFilename
+        );
+
+        if (oldFilePath !== uploadedFilePath) {
+          await safeDeleteFile(oldFilePath);
+        }
+      }
+    }
+
+    // 5. Return response
+    return res.status(200).json({
+      success: true,
       message: "Profile picture uploaded successfully",
-      user,
+      user: updatedUser,
     });
   } catch (error) {
+    // Remove the new file if the update did not succeed
+    if (!profileUpdated && uploadedFilePath) {
+      await safeDeleteFile(uploadedFilePath);
+    }
+
     next(error);
   }
 };
@@ -401,7 +532,7 @@ const verifyResetOTP = async (req, res, next) => {
       passwordResetOTPExpires: {
         $gt: new Date(),
       },
-    });
+    }).select("+passwordResetOTP +passwordResetOTPExpires");
 
     if (!user) {
       throw new AppError("Invalid or expired OTP", 400);
@@ -468,7 +599,7 @@ const resetPassword = async (req, res, next) => {
       passwordResetTokenExpires: {
         $gt: new Date(),
       },
-    });
+    }).select("+passwordResetToken +passwordResetTokenExpires");
 
     if (!user) {
       throw new AppError(

@@ -9,13 +9,15 @@ const { connectRedis } = require("./config/redis");
 const errorHandler = require("./middlewares/error.middleware");
 const authRoutes = require("./routes/auth.routes");
 const messageRoutes = require("./routes/messageRoutes");
-
 const app = express();
 
+app.use(helmet());
+
+app.use(express.json());
 
 const limiter = rateLimit({
-  windowMs: 1 * 60 * 1000, // 1 minutes
-  limit: 10, // 3 requests per IP
+  windowMs: 1 * 60 * 1000,
+  limit: 10,
   standardHeaders: "draft-8",
   legacyHeaders: false,
   message: {
@@ -24,12 +26,9 @@ const limiter = rateLimit({
   },
 });
 
-app.use(helmet());
 app.use(limiter);
-app.use(express.json());
 
-
-app.use("/auth",authRoutes);
+app.use("/auth", authRoutes);
 app.use("/messages", messageRoutes);
 
 app.use(errorHandler);

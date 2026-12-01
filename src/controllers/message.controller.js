@@ -1,70 +1,117 @@
+
+const mongoose = require("mongoose");
 const Message = require("../models/message.model");
 const User = require("../models/user.model");
 const AppError = require("../utils/AppError");
 
+// Reusable pagination helper
+const getPagination = (query) => {
+  const page = Number(query.page) || 1;
+  const limit = Number(query.limit) || 10;
+
+  if (
+    !Number.isInteger(page) ||
+    !Number.isInteger(limit) ||
+    page < 1 ||
+    limit < 1
+  ) {
+    throw new AppError("Invalid pagination values", 400);
+  }
+
+  if (limit > 100) {
+    throw new AppError("Limit cannot exceed 100", 400);
+  }
+
+  return {
+    page,
+    limit,
+    skip: (page - 1) * limit,
+  };
+};
+
+// Validate MongoDB ObjectId
+const validateMessageId = (messageId) => {
+  if (!mongoose.isValidObjectId(messageId)) {
+    throw new AppError("Invalid message ID", 400);
+  }
+};
+
+// Send message
 const sendMessage = async (req, res, next) => {
   try {
     const { receiverId, content } = req.body;
 
-    // 1. Validate content
-    if (!content || !content.trim()) {
+    if (!receiverId || !mongoose.isValidObjectId(receiverId)) {
+      throw new AppError("Invalid receiver ID", 400);
+    }
+
+    if (typeof content !== "string") {
+      throw new AppError("Message content must be a string", 400);
+    }
+
+    const cleanContent = content.trim();
+
+    if (!cleanContent) {
       throw new AppError("Message is required", 400);
     }
 
-    // 2. Check receiver
-    const receiver = await User.findById(receiverId);
+    if (cleanContent.length > 2000) {
+      throw new AppError("Message cannot exceed 2000 characters", 400);
+    }
+
+    const receiver = await User.findById(receiverId).select("_id");
 
     if (!receiver) {
       throw new AppError("User not found", 404);
     }
 
-    // 3. Create message
+    if (receiver._id.equals(req.user._id)) {
+      throw new AppError("You cannot send a message to yourself", 400);
+    }
+
     const message = await Message.create({
-      sender: req.user?.id || null,
-      receiver: receiverId,
-      content,
+      sender: req.user._id,
+      receiver: receiver._id,
+      content: cleanContent,
     });
 
-    // 4. Response
     res.status(201).json({
       success: true,
       message: "Message sent successfully",
-      data: message,
+      data: {
+        id: message._id,
+        receiver: message.receiver,
+        content: message.content,
+        isRead: message.isRead,
+        createdAt: message.createdAt,
+      },
     });
   } catch (error) {
     next(error);
   }
 };
+
+// Get received messages
 const getMyMessages = async (req, res, next) => {
   try {
-    // 1. Get pagination values
-    const page = Math.max(Number(req.query.page) || 1, 1);
-    const limit = Math.min(
-      Math.max(Number(req.query.limit) || 10, 1),
-      100
-    );
+    const { page, limit, skip } = getPagination(req.query);
 
-    // 2. Calculate skip
-    const skip = (page - 1) * limit;
+    const filter = {
+      receiver: req.user._id,
+    };
 
-    // 3. Get total messages
-    const totalMessages = await Message.countDocuments({
-      receiver: req.user.id,
-    });
+    const [totalMessages, messages] = await Promise.all([
+      Message.countDocuments(filter),
+      Message.find(filter)
+        .select("-__v")
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit)
+        .populate("sender", "name profilePicture"),
+    ]);
 
-    // 4. Get messages with pagination
-    const messages = await Message.find({
-      receiver: req.user.id,
-    })
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .populate("sender", "name email");
-
-    // 5. Calculate total pages
     const totalPages = Math.ceil(totalMessages / limit);
 
-    // 6. Send response
     res.status(200).json({
       success: true,
       pagination: {
@@ -73,7 +120,7 @@ const getMyMessages = async (req, res, next) => {
         totalMessages,
         totalPages,
         hasNextPage: page < totalPages,
-        hasPreviousPage: page > 1,
+        hasPreviousPage: page > 1 && totalPages > 0,
       },
       results: messages.length,
       data: messages,
@@ -83,21 +130,30 @@ const getMyMessages = async (req, res, next) => {
   }
 };
 
+// Mark message as read
 const markMessageAsRead = async (req, res, next) => {
   try {
     const { messageId } = req.params;
 
-    const message = await Message.findOne({
-      _id: messageId,
-      receiver: req.user.id,
-    });
+    validateMessageId(messageId);
+
+    const message = await Message.findOneAndUpdate(
+      {
+        _id: messageId,
+        receiver: req.user._id,
+      },
+      {
+        $set: { isRead: true },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    ).select("-__v");
 
     if (!message) {
       throw new AppError("Message not found", 404);
     }
-
-    message.isRead = true;
-    await message.save();
 
     res.status(200).json({
       success: true,
@@ -108,38 +164,28 @@ const markMessageAsRead = async (req, res, next) => {
     next(error);
   }
 };
+
+// Get sent messages
 const getSentMessages = async (req, res, next) => {
   try {
-    console.log("Logged in user ID:", req.user._id);
-    console.log("Logged in user:", req.user.name);
-    // 1. Get pagination values
-    const page = Math.max(Number(req.query.page) || 1, 1);
-    const limit = Math.min(
-      Math.max(Number(req.query.limit) || 10, 1),
-      100
-    );
+    const { page, limit, skip } = getPagination(req.query);
 
-    // 2. Calculate skip
-    const skip = (page - 1) * limit;
-
-    // 3. Count total sent messages
-    const totalMessages = await Message.countDocuments({
+    const filter = {
       sender: req.user._id,
-    });
+    };
 
-    // 4. Get sent messages with pagination
-    const messages = await Message.find({
-      sender: req.user._id,
-    })
-      .populate("receiver", "name email")
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit);
+    const [totalMessages, messages] = await Promise.all([
+      Message.countDocuments(filter),
+      Message.find(filter)
+        .select("-__v")
+        .populate("receiver", "name profilePicture")
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit),
+    ]);
 
-    // 5. Calculate total pages
     const totalPages = Math.ceil(totalMessages / limit);
 
-    // 6. Send response
     res.status(200).json({
       success: true,
       pagination: {
@@ -148,7 +194,7 @@ const getSentMessages = async (req, res, next) => {
         totalMessages,
         totalPages,
         hasNextPage: page < totalPages,
-        hasPreviousPage: page > 1,
+        hasPreviousPage: page > 1 && totalPages > 0,
       },
       results: messages.length,
       data: messages,
@@ -157,6 +203,8 @@ const getSentMessages = async (req, res, next) => {
     next(error);
   }
 };
+
+// Get unread messages count
 const getUnreadMessagesCount = async (req, res, next) => {
   try {
     const unreadCount = await Message.countDocuments({
@@ -173,20 +221,21 @@ const getUnreadMessagesCount = async (req, res, next) => {
   }
 };
 
+// Delete received message
 const deleteMessage = async (req, res, next) => {
   try {
     const { messageId } = req.params;
 
-    const message = await Message.findOne({
+    validateMessageId(messageId);
+
+    const deletedMessage = await Message.findOneAndDelete({
       _id: messageId,
-      receiver: req.user.id,
+      receiver: req.user._id,
     });
 
-    if (!message) {
+    if (!deletedMessage) {
       throw new AppError("Message not found", 404);
     }
-
-    await Message.findByIdAndDelete(messageId);
 
     res.status(200).json({
       success: true,
@@ -198,10 +247,10 @@ const deleteMessage = async (req, res, next) => {
 };
 
 module.exports = {
-   sendMessage,
-   getMyMessages,
-   getSentMessages,
-    markMessageAsRead ,
-    getUnreadMessagesCount,
-    deleteMessage,
-  };
+  sendMessage,
+  getMyMessages,
+  getSentMessages,
+  markMessageAsRead,
+  getUnreadMessagesCount,
+  deleteMessage,
+};

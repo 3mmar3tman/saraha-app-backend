@@ -17,17 +17,16 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
-    // Google account ID (Google users only)
     googleId: {
       type: String,
       unique: true,
       sparse: true,
     },
 
-    // Optional because Google users don't need a password
     password: {
       type: String,
       required: false,
+      select: false,
     },
 
     age: {
@@ -41,15 +40,42 @@ const userSchema = new mongoose.Schema(
 
     otp: {
       type: String,
+      select: false,
     },
 
     otpExpires: {
       type: Date,
+      select: false,
     },
+
     profilePicture: {
       type: String,
       default: null,
-},
+    },
+
+    passwordResetOTP: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    passwordResetOTPExpires: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+
+    passwordResetToken: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    passwordResetTokenExpires: {
+      type: Date,
+      default: null,
+      select: false,
+    },
   },
   {
     timestamps: true,
