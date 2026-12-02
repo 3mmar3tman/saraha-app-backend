@@ -13,7 +13,8 @@ const {
   verifyResetOTP,
   resetPassword,
   getMe,
-  searchUsers
+  searchUsers,
+  changePassword
 } = require("../controllers/auth.controller");
 
 const {
@@ -35,6 +36,7 @@ const {
   forgotPasswordSchema,
   verifyResetOTPSchema,
   resetPasswordSchema,
+  changePasswordSchema,
 } = require("../validators/auth.validation");
 
 const upload = require("../middlewares/upload.middleware");
@@ -118,5 +120,13 @@ router.get("/me", authMiddleware, getMe);
 
 // Search users
 router.get("/search", authMiddleware, searchUsers);
+
+// Change password
+router.patch(
+  "/change-password",
+  authMiddleware,
+  validate(changePasswordSchema),
+  changePassword
+);
 
 module.exports = router;

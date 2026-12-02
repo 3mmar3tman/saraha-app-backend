@@ -677,11 +677,57 @@ const users = await User.find({
   }
 };
 
+const changePassword = async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    // 1. Find current user and explicitly include password
+    const user = await User.findById(req.user.id).select("+password");
+
+    if (!user) {
+      throw new AppError("User not found", 404);
+    }
+
+    // 2. Check if user has a password
+    // Google-only accounts don't have a password
+    if (!user.password) {
+      throw new AppError(
+        "Your account does not have a password. Please use password reset first.",
+        400
+      );
+    }
+
+    // 3. Compare current password
+    const isPasswordMatch = await bcrypt.compare(
+      currentPassword,
+      user.password
+    );
+
+    if (!isPasswordMatch) {
+      throw new AppError("Current password is incorrect", 400);
+    }
+
+    // 4. Hash new password
+    user.password = await bcrypt.hash(newPassword, 12);
+
+    // 5. Save updated password
+    await user.save();
+
+    // 6. Send response
+    return res.status(200).json({
+      success: true,
+      message: "Password changed successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 module.exports = {
   register,
   verifyEmail,
   login,
   googleLogin,
+  changePassword,
   verifyResetOTP,
   forgotPassword,
   resetPassword,
