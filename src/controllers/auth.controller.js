@@ -147,7 +147,10 @@ const login = async (req, res, next) => {
       );
     }
   const token = jwt.sign(
-    { id: user._id },
+    { 
+      id: user._id,
+      tokenVersion: user.tokenVersion || 0,
+    },
        process.env.JWT_SECRET,
     {
     expiresIn: process.env.JWT_EXPIRES_IN || "7d",
@@ -241,7 +244,10 @@ const googleLogin = async (req, res, next) => {
 
     // 7. Generate JWT
     const token = jwt.sign(
-      { id: user._id },
+      {
+         id: user._id,
+         tokenVersion: user.tokenVersion || 0,
+      },
       process.env.JWT_SECRET,
       {
         expiresIn: process.env.JWT_EXPIRES_IN || "7d",
@@ -722,6 +728,27 @@ const changePassword = async (req, res, next) => {
     next(error);
   }
 };
+
+const logoutAllDevices = async (req, res, next) => {
+  try {
+    const user = await User.findByIdAndUpdate(
+      req.user._id,
+      { $inc: { tokenVersion: 1 } },
+      { new: true }
+    );
+
+    if (!user) {
+      throw new AppError("User not found", 404);
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Logged out from all devices successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 module.exports = {
   register,
   verifyEmail,
@@ -735,6 +762,7 @@ module.exports = {
   updateProfile,
   getMe,
   searchUsers,
+  logoutAllDevices,
 
 };
 

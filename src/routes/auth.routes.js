@@ -14,7 +14,8 @@ const {
   resetPassword,
   getMe,
   searchUsers,
-  changePassword
+  changePassword,
+  logoutAllDevices,
 } = require("../controllers/auth.controller");
 
 const {
@@ -128,5 +129,8 @@ router.patch(
   validate(changePasswordSchema),
   changePassword
 );
+
+// Logout all devices
+router.post("/logout-all-devices", authMiddleware, logoutAllDevices);
 
 module.exports = router;

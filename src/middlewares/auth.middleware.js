@@ -46,16 +46,24 @@ const authMiddleware = async (req, res, next) => {
         message: "Invalid token payload",
       });
     }
+    
+// Find user in database
+const user = await User.findById(decoded.id);
 
-    // Find user in database
-    const user = await User.findById(decoded.id);
+if (!user) {
+  return res.status(401).json({
+    success: false,
+    message: "User not found",
+  });
+}
 
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: "User not found",
-      });
-    }
+// Check token version
+if (decoded.tokenVersion !== user.tokenVersion) {
+  return res.status(401).json({
+    success: false,
+    message: "Session expired. Please login again.",
+  });
+}
 
     // Attach authenticated user to request
     req.user = user;

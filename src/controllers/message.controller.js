@@ -221,6 +221,69 @@ const getUnreadMessagesCount = async (req, res, next) => {
   }
 };
 
+
+// Get message activity for the last 7 days
+const getMessageActivity = async (req, res, next) => {
+  try {
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+    sevenDaysAgo.setHours(0, 0, 0, 0);
+
+    const [receivedActivity, sentActivity] = await Promise.all([
+      Message.aggregate([
+        {
+          $match: {
+            receiver: req.user._id,
+            createdAt: { $gte: sevenDaysAgo },
+          },
+        },
+        {
+          $group: {
+            _id: {
+              $dateToString: {
+                format: "%Y-%m-%d",
+                date: "$createdAt",
+              },
+            },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
+
+      Message.aggregate([
+        {
+          $match: {
+            sender: req.user._id,
+            createdAt: { $gte: sevenDaysAgo },
+          },
+        },
+        {
+          $group: {
+            _id: {
+              $dateToString: {
+                format: "%Y-%m-%d",
+                date: "$createdAt",
+              },
+            },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
+    ]);
+
+    res.status(200).json({
+      success: true,
+      data: {
+        received: receivedActivity,
+        sent: sentActivity,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
 // Delete received message
 const deleteMessage = async (req, res, next) => {
   try {
@@ -252,5 +315,6 @@ module.exports = {
   getSentMessages,
   markMessageAsRead,
   getUnreadMessagesCount,
+  getMessageActivity,
   deleteMessage,
 };

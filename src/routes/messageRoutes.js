@@ -7,6 +7,7 @@ const {
   markMessageAsRead,
   getSentMessages,
   getUnreadMessagesCount,
+  getMessageActivity,
   deleteMessage,
 } = require("../controllers/message.controller");
 
@@ -23,6 +24,9 @@ router.get("/sent-messages", authMiddleware, getSentMessages);
 
 // Get unread messages count
 router.get("/unread-count", authMiddleware, getUnreadMessagesCount);
+
+// Get message activity for the last 7 days
+router.get("/activity", authMiddleware, getMessageActivity);
 
 // Mark message as read
 router.patch("/:messageId/read", authMiddleware, markMessageAsRead);
