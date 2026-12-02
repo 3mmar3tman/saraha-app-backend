@@ -1,57 +1,122 @@
+
 const express = require("express");
 const router = express.Router();
 
-const { 
+const {
   register,
   verifyEmail,
   login,
   googleLogin,
   uploadProfilePicture,
-  updateProfile ,
+  updateProfile,
   forgotPassword,
   verifyResetOTP,
-  resetPassword,  
-
+  resetPassword,
+  getMe,
+  searchUsers
 } = require("../controllers/auth.controller");
+
+const {
+  loginLimiter,
+  registerLimiter,
+  otpLimiter,
+  forgotPasswordLimiter,
+  uploadLimiter,
+} = require("../middlewares/rateLimit.middleware");
+
 const validate = require("../middlewares/validation.middleware");
-const { registerSchema,updateProfileSchema } = require("../validators/auth.validation");
+
+const {
+  registerSchema,
+  verifyEmailSchema,
+  loginSchema,
+  googleLoginSchema,
+  updateProfileSchema,
+  forgotPasswordSchema,
+  verifyResetOTPSchema,
+  resetPasswordSchema,
+} = require("../validators/auth.validation");
+
 const upload = require("../middlewares/upload.middleware");
 const authMiddleware = require("../middlewares/auth.middleware");
 
+// Register
+router.post(
+  "/register",
+  registerLimiter,
+  validate(registerSchema),
+  register
+);
 
+// Verify email
+router.post(
+  "/verify-email",
+  otpLimiter,
+  validate(verifyEmailSchema),
+  verifyEmail
+);
+
+// Login
+router.post(
+  "/login",
+  loginLimiter,
+  validate(loginSchema),
+  login
+);
+
+// Google Login
+router.post(
+  "/googleLogin",
+  loginLimiter,
+  validate(googleLoginSchema),
+  googleLogin
+);
+
+// Profile picture
 router.post(
   "/profile-picture",
+  uploadLimiter,
   authMiddleware,
   upload.single("profilePicture"),
   uploadProfilePicture
 );
 
-router.post(
-  "/register",
-  validate(registerSchema),
-  register
-);
-router.post("/verify-email", verifyEmail);
-
+// Update profile
 router.patch(
   "/profile",
   authMiddleware,
   validate(updateProfileSchema),
   updateProfile
 );
-router.post("/login", login);
 
-router.post("/googleLogin", googleLogin);
+// Forgot password
+router.post(
+  "/forgot-password",
+  forgotPasswordLimiter,
+  validate(forgotPasswordSchema),
+  forgotPassword
+);
 
-// Forgot Password
-router.post("/forgot-password", forgotPassword);
+// Verify reset OTP
+router.post(
+  "/verify-reset-otp",
+  otpLimiter,
+  validate(verifyResetOTPSchema),
+  verifyResetOTP
+);
 
-// Verify OTP
-router.post("/verify-reset-otp", verifyResetOTP);
+// Reset password
+router.patch(
+  "/reset-password",
+  otpLimiter,
+  validate(resetPasswordSchema),
+  resetPassword
+);
 
-// Reset Password
-router.patch("/reset-password", resetPassword);
+// Get current user
+router.get("/me", authMiddleware, getMe);
 
-
+// Search users
+router.get("/search", authMiddleware, searchUsers);
 
 module.exports = router;

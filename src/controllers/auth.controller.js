@@ -305,6 +305,8 @@ const uploadProfilePicture = async (req, res, next) => {
   };
 
   try {
+    console.log("Uploaded file:", req.file);
+console.log("Request body:", req.body);
     if (!req.file) {
       return res.status(400).json({
         success: false,
@@ -456,6 +458,25 @@ const updateProfile = async (req, res, next) => {
     next(error);
   }
 };
+
+const getMe = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user.id)
+      .select("-password -otp -otpExpires -passwordResetOTP -passwordResetToken");
+
+    if (!user) {
+      throw new AppError("User not found", 404);
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: user,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 
 const forgotPassword = async (req, res, next) => {
   try {
@@ -629,6 +650,33 @@ const resetPassword = async (req, res, next) => {
   }
 };
 
+const searchUsers = async (req, res, next) => {
+  try {
+    const { name } = req.query;
+
+    if (!name || !name.trim()) {
+      throw new AppError("Search name is required", 400);
+    }
+ 
+const users = await User.find({
+  name: { $regex: name.trim(), $options: "i" },
+  _id: { $ne: req.user.id },
+  isVerified: true,
+})
+  .select("name profilePicture")
+  .limit(10);
+
+
+    res.status(200).json({
+      success: true,
+      results: users.length,
+      data: users,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   register,
   verifyEmail,
@@ -639,6 +687,8 @@ module.exports = {
   resetPassword,
   uploadProfilePicture,
   updateProfile,
+  getMe,
+  searchUsers,
 
 };
 

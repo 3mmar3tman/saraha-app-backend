@@ -1,23 +1,41 @@
+
 const nodemailer = require("nodemailer");
 
-console.log("EMAIL_USER exists:", !!process.env.EMAIL_USER);
-console.log("EMAIL_PASS exists:", !!process.env.EMAIL_PASS);
+const emailUser = process.env.EMAIL_USER;
+const emailPass = process.env.EMAIL_PASS;
 
 const transporter = nodemailer.createTransport({
   service: "gmail",
   auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
+    user: emailUser,
+    pass: emailPass,
   },
 });
 
 const sendEmail = async ({ to, subject, text }) => {
-  await transporter.sendMail({
-    from: process.env.EMAIL_USER,
-    to,
-    subject,
-    text,
-  });
+  if (!emailUser || !emailPass) {
+    const error = new Error("Email service is not configured");
+    error.statusCode = 500;
+    throw error;
+  }
+
+  try {
+    await transporter.sendMail({
+      from: emailUser,
+      to,
+      subject,
+      text,
+    });
+  } catch (originalError) {
+    // Log only a safe error code, never the raw SMTP error.
+    console.error("Email delivery failed:", {
+      code: originalError.code || "UNKNOWN",
+    });
+
+    const error = new Error("Unable to send email");
+    error.statusCode = 500;
+    throw error;
+  }
 };
 
 module.exports = sendEmail;

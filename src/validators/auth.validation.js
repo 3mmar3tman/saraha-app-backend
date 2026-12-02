@@ -1,23 +1,112 @@
+
 const { z } = require("zod");
 
-const registerSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(3, "Name must be at least 3 characters")
-    .max(30, "Name must not exceed 30 characters"),
+// Reusable email validation
+const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email("Please enter a valid email")
+  .max(254, "Email is too long");
 
-  email: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .email("Please enter a valid email"),
+// Reusable password validation
+const passwordSchema = z
+  .string()
+  .min(8, "Password must be at least 8 characters")
+  .max(128, "Password must not exceed 128 characters")
+  .regex(/[a-z]/, "Password must contain at least one lowercase letter")
+  .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
+  .regex(/[0-9]/, "Password must contain at least one number");
 
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters"),
-});
+// Register validation
+const registerSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(3, "Name must be at least 3 characters")
+      .max(30, "Name must not exceed 30 characters"),
+
+    email: emailSchema,
+
+    password: passwordSchema,
+  })
+  .strict();
+
+// Update profile validation
+const updateProfileSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(3, "Name must be at least 3 characters")
+      .max(30, "Name must not exceed 30 characters")
+      .optional(),
+
+    age: z
+      .number()
+      .int("Age must be an integer")
+      .min(13, "You must be at least 13 years old")
+      .max(120, "Please enter a valid age")
+      .optional(),
+  })
+  .strict()
+  .refine(
+    (data) => Object.keys(data).length > 0,
+    "Please provide at least one field to update"
+  );
+
+// Login validation
+const loginSchema = z
+  .object({
+    email: emailSchema,
+    password: z.string().min(1, "Password is required"),
+  })
+  .strict();
+
+// Email verification validation
+const verifyEmailSchema = z
+  .object({
+    email: emailSchema,
+    otp: z.string().regex(/^\d{6}$/, "OTP must be 6 digits"),
+  })
+  .strict();
+
+// Forgot password validation
+const forgotPasswordSchema = z
+  .object({
+    email: emailSchema,
+  })
+  .strict();
+
+// Verify reset OTP validation
+const verifyResetOTPSchema = z
+  .object({
+    email: emailSchema,
+    otp: z.string().regex(/^\d{6}$/, "OTP must be 6 digits"),
+  })
+  .strict();
+
+// Reset password validation
+const resetPasswordSchema = z
+  .object({
+    newPassword: passwordSchema,
+  })
+  .strict();
+
+const googleLoginSchema = z
+  .object({
+    idToken: z.string().min(1, "Google ID token is required"),
+  })
+  .strict();
 
 module.exports = {
   registerSchema,
+  updateProfileSchema,
+  loginSchema,
+  googleLoginSchema,
+  verifyEmailSchema,
+  forgotPasswordSchema,
+  verifyResetOTPSchema,
+  resetPasswordSchema,
 };

@@ -1,3 +1,4 @@
+
 const router = require("express").Router();
 
 const {
@@ -6,40 +7,27 @@ const {
   markMessageAsRead,
   getSentMessages,
   getUnreadMessagesCount,
-  deleteMessage
+  deleteMessage,
 } = require("../controllers/message.controller");
+
 const authMiddleware = require("../middlewares/auth.middleware");
 
-router.post("/",authMiddleware, sendMessage);
+// Send message
+router.post("/", authMiddleware, sendMessage);
 
-router.get(
-  "/my-messages",
-  authMiddleware,
-  getMyMessages
-);
+// Get received messages
+router.get("/my-messages", authMiddleware, getMyMessages);
 
-router.patch(
-  "/:messageId/read",
-  authMiddleware,
-  markMessageAsRead
-);
+// Get sent messages
+router.get("/sent-messages", authMiddleware, getSentMessages);
 
-router.get(
-  "/sent-messages",
-  authMiddleware,
-  getSentMessages
-);
+// Get unread messages count
+router.get("/unread-count", authMiddleware, getUnreadMessagesCount);
 
-router.get(
-  "/unread-count",
-  authMiddleware,
-  getUnreadMessagesCount
-);
+// Mark message as read
+router.patch("/:messageId/read", authMiddleware, markMessageAsRead);
 
-router.delete(
-  "/:messageId",
-  authMiddleware,
-  deleteMessage
-);
+// Delete message
+router.delete("/:messageId", authMiddleware, deleteMessage);
 
 module.exports = router;
