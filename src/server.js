@@ -23,11 +23,13 @@ if (process.env.VERCEL) {
 app.use(helmet());
 
 // CORS configuration
-const allowedOrigins = (process.env.CLIENT_URL || "")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-
+const allowedOrigins = [
+  "https://saraha-app-frontend-phi.vercel.app",
+  ...(process.env.CLIENT_URL || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+];
 app.use((req, res, next) => {
   const origin = req.headers.origin;
 
