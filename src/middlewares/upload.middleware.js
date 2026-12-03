@@ -1,37 +1,25 @@
-
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
+const os = require("os");
+const crypto = require("crypto");
 
-const uploadDir = path.join(process.cwd(), "uploads", "profile");
+const baseDir = process.env.VERCEL ? os.tmpdir() : process.cwd();
+const uploadDir = path.join(baseDir, "uploads", "profile");
 
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-
-const allowedMimeTypes = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-];
-
-const allowedExtensions = [
-  ".jpg",
-  ".jpeg",
-  ".png",
-  ".webp",
-];
+const allowedMimeTypes = ["image/jpeg", "image/png", "image/webp"];
+const allowedExtensions = [".jpg", ".jpeg", ".png", ".webp"];
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, uploadDir);
+    fs.mkdir(uploadDir, { recursive: true }, (error) => {
+      cb(error, uploadDir);
+    });
   },
 
   filename: (req, file, cb) => {
-    const uniqueName =
-      `${Date.now()}-${require("crypto").randomUUID()}${path.extname(file.originalname).toLowerCase()}`;
-
-    cb(null, uniqueName);
+    const extension = path.extname(file.originalname).toLowerCase();
+    cb(null, `${Date.now()}-${crypto.randomUUID()}${extension}`);
   },
 });
 
@@ -55,7 +43,7 @@ const upload = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 5 * 1024 * 1024,
+    fileSize: 4 * 1024 * 1024,
     files: 1,
   },
 });
