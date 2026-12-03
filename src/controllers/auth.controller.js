@@ -6,8 +6,7 @@ const User = require("../models/user.model");
 const AppError = require("../utils/AppError");
 const googleClient = require("../config/google.config");
 const jwt = require("jsonwebtoken");
-const fs = require("fs");
-const path = require("path");
+const cloudinary = require("../config/cloudinary");
 
 
 
@@ -274,64 +273,18 @@ const googleLogin = async (req, res, next) => {
 
 
 const uploadProfilePicture = async (req, res, next) => {
+  let uploadedPublicId = null;
   let profileUpdated = false;
-  let uploadedFilePath = null;
-
-  const uploadDir = path.resolve(
-    process.cwd(),
-    "uploads",
-    "profile"
-  );
-
-  // Ensure a file path is inside uploads/profile
-  const isInsideUploadDir = (filePath) => {
-    if (!filePath) return false;
-
-    const resolvedPath = path.resolve(filePath);
-    const relativePath = path.relative(uploadDir, resolvedPath);
-
-    return (
-      relativePath !== "" &&
-      !relativePath.startsWith("..") &&
-      !path.isAbsolute(relativePath)
-    );
-  };
-
-  // Safely delete a file inside uploads/profile only
-  const safeDeleteFile = async (filePath) => {
-    try {
-      if (isInsideUploadDir(filePath)) {
-        await fs.promises.unlink(filePath);
-      }
-    } catch (error) {
-      if (error.code !== "ENOENT") {
-        console.error("Profile image cleanup failed");
-      }
-    }
-  };
 
   try {
-    console.log("Uploaded file:", req.file);
-console.log("Request body:", req.body);
-    if (!req.file) {
-      return res.status(400).json({
-        success: false,
-        message: "Profile picture is required",
-      });
+    if (!req.file || !req.file.buffer) {
+      throw new AppError("Profile picture is required", 400);
     }
 
-    uploadedFilePath = path.resolve(req.file.path);
+    // 1. Verify actual image content using Magic Bytes
+    const { fileTypeFromBuffer } = await import("file-type");
 
-    if (!isInsideUploadDir(uploadedFilePath)) {
-      const error = new Error("Invalid upload location");
-      error.statusCode = 400;
-      throw error;
-    }
-
-    // 1. Verify actual file content using Magic Bytes
-    const { fileTypeFromFile } = await import("file-type");
-
-    const detectedType = await fileTypeFromFile(uploadedFilePath);
+    const detectedType = await fileTypeFromBuffer(req.file.buffer);
 
     const allowedTypes = {
       ".jpg": "image/jpeg",
@@ -340,7 +293,7 @@ console.log("Request body:", req.body);
       ".webp": "image/webp",
     };
 
-    const extension = path
+    const extension = require("path")
       .extname(req.file.originalname)
       .toLowerCase();
 
@@ -352,33 +305,42 @@ console.log("Request body:", req.body);
       detectedType.mime !== expectedMimeType ||
       req.file.mimetype !== detectedType.mime
     ) {
-      const error = new Error(
-        "Invalid image content. Only genuine JPG, PNG, and WEBP images are allowed"
+      throw new AppError(
+        "Invalid image content. Only genuine JPG, PNG, and WEBP images are allowed",
+        400
       );
-
-      error.statusCode = 400;
-      throw error;
     }
 
-    // 2. Get current user and old image path
+    // 2. Get existing user and old Cloudinary image ID
     const existingUser = await User.findById(req.user._id)
-      .select("profilePicture");
+      .select("profilePicture profilePicturePublicId");
 
     if (!existingUser) {
-      const error = new Error("User not found");
-      error.statusCode = 404;
-      throw error;
+      throw new AppError("User not found", 404);
     }
 
-    const oldImagePath = existingUser.profilePicture;
+    const oldPublicId = existingUser.profilePicturePublicId;
 
-    // 3. Update user with the new image
-    const imagePath = `/uploads/profile/${req.file.filename}`;
+    // 3. Upload image to Cloudinary
+    const base64Image = `data:${detectedType.mime};base64,${req.file.buffer.toString("base64")}`;
 
+    const uploadResult = await cloudinary.uploader.upload(
+      base64Image,
+      {
+        folder: "saraha/profile",
+        resource_type: "image",
+        allowed_formats: ["jpg", "jpeg", "png", "webp"],
+      }
+    );
+
+    uploadedPublicId = uploadResult.public_id;
+
+    // 4. Update user in database
     const updatedUser = await User.findByIdAndUpdate(
       req.user._id,
       {
-        profilePicture: imagePath,
+        profilePicture: uploadResult.secure_url,
+        profilePicturePublicId: uploadResult.public_id,
       },
       {
         new: true,
@@ -387,48 +349,39 @@ console.log("Request body:", req.body);
     ).select("-password -otp -otpExpires");
 
     if (!updatedUser) {
-      const error = new Error("User not found");
-      error.statusCode = 404;
-      throw error;
+      throw new AppError("User not found", 404);
     }
 
     profileUpdated = true;
 
-    // 4. Delete old image only after successful DB update
-    if (
-      oldImagePath &&
-      oldImagePath.startsWith("/uploads/profile/")
-    ) {
-      const oldFilename = oldImagePath.slice(
-        "/uploads/profile/".length
-      );
-
-      // Accept only a filename, not a path containing directories
-      if (
-        oldFilename &&
-        path.basename(oldFilename) === oldFilename
-      ) {
-        const oldFilePath = path.resolve(
-          uploadDir,
-          oldFilename
-        );
-
-        if (oldFilePath !== uploadedFilePath) {
-          await safeDeleteFile(oldFilePath);
-        }
+    // 5. Delete old Cloudinary image after successful DB update
+    if (oldPublicId && oldPublicId !== uploadedPublicId) {
+      try {
+        await cloudinary.uploader.destroy(oldPublicId, {
+          resource_type: "image",
+        });
+      } catch (cleanupError) {
+        console.error("Old profile image cleanup failed");
       }
     }
 
-    // 5. Return response
+    // 6. Send response
     return res.status(200).json({
       success: true,
       message: "Profile picture uploaded successfully",
       user: updatedUser,
     });
+
   } catch (error) {
-    // Remove the new file if the update did not succeed
-    if (!profileUpdated && uploadedFilePath) {
-      await safeDeleteFile(uploadedFilePath);
+    // Delete newly uploaded image if database update failed
+    if (!profileUpdated && uploadedPublicId) {
+      try {
+        await cloudinary.uploader.destroy(uploadedPublicId, {
+          resource_type: "image",
+        });
+      } catch (cleanupError) {
+        console.error("New profile image cleanup failed");
+      }
     }
 
     next(error);

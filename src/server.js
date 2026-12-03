@@ -23,13 +23,16 @@ if (process.env.VERCEL) {
 app.use(helmet());
 
 // CORS configuration
+
 const allowedOrigins = [
+  "http://localhost:5173",
   "https://saraha-app-frontend-phi.vercel.app",
   ...(process.env.CLIENT_URL || "")
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean),
 ];
+
 app.use((req, res, next) => {
   const origin = req.headers.origin;
 
@@ -37,10 +40,12 @@ app.use((req, res, next) => {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Credentials", "true");
+
     res.setHeader(
       "Access-Control-Allow-Methods",
       "GET, POST, PATCH, PUT, DELETE, OPTIONS"
     );
+
     res.setHeader(
       "Access-Control-Allow-Headers",
       "Content-Type, Authorization, x-reset-token"
@@ -51,11 +56,13 @@ app.use((req, res, next) => {
     if (origin && !allowedOrigins.includes(origin)) {
       return res.status(403).end();
     }
+
     return res.status(204).end();
   }
 
   next();
 });
+
 
 // نفس مكان الرفع اللي في ملف multer
 const baseDir = process.env.VERCEL ? os.tmpdir() : process.cwd();

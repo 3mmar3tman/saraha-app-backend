@@ -52,7 +52,10 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
-
+    profilePicturePublicId: {
+      type: String,
+      default: null,
+    },
     passwordResetOTP: {
       type: String,
       default: null,
