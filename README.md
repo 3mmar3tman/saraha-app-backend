@@ -1,111 +1,115 @@
-## Security & Backend Improvements
+# Saraha App – Backend
 
-This project includes a secure authentication system, password recovery, message management, input validation, access control, and security hardening using Node.js, Express.js, MongoDB, and Redis.
+A secure RESTful API for the Saraha messaging application, built with Node.js, Express.js, MongoDB, and Redis.
+
+The backend provides user authentication, email verification, password recovery, profile management, messaging functionality, and security protections.
+
+## Features
 
 ### 1. Authentication & Authorization
-
-- User registration with email validation.
-- Password hashing using bcrypt.
-- Email verification using OTP.
+- User registration and email verification using OTP.
+- Secure password hashing using bcrypt.
 - Login using JWT authentication.
 - Google OAuth authentication.
 - Protected routes using custom authentication middleware.
 - JWT verification with an explicitly allowed algorithm (`HS256`).
-- Database verification to ensure the authenticated user still exists.
-- Standardized Bearer token authentication.
+- Database verification to ensure authenticated users still exist.
+- Logout from all devices by invalidating existing sessions.
 
-### 2. Password Recovery
-
-- Forgot Password functionality.
+### 2. Password Recovery & Account Security
+- Forgot password functionality.
 - Secure OTP generation and email delivery.
 - Hashed OTP storage using SHA-256.
 - OTP expiration.
-- Reset token generation using cryptographically secure random bytes.
+- Cryptographically secure password reset tokens.
 - Hashed reset token storage.
-- Reset token expiration and single-use behavior.
-- Password reset with bcrypt hashing.
-- Generic forgot-password responses to prevent account enumeration.
+- Single-use reset tokens with expiration.
+- Generic password recovery responses to prevent account enumeration.
+- Change password functionality.
 
-### 3. Input Validation & Security
+### 3. User Profile Management
+- Retrieve the authenticated user's profile.
+- Update profile information.
+- Search registered users.
+- Upload profile pictures using Cloudinary.
+- Store Cloudinary secure URLs and public IDs.
+- Delete previous profile pictures after successful database updates.
 
-Implemented request validation using **Zod**.
-
-Validation schemas include:
-
-- `registerSchema`
-- `loginSchema`
-- `googleLoginSchema`
-- `verifyEmailSchema`
-- `forgotPasswordSchema`
-- `verifyResetOTPSchema`
-- `resetPasswordSchema`
-- `updateProfileSchema`
-
-Additional validation features:
-
-- Email normalization and validation.
-- Password length and complexity requirements.
-- OTP format validation (6 digits).
-- Name length restrictions.
-- Age validation.
-- Rejection of unexpected request fields using `.strict()`.
-- Prevention of empty profile updates.
-- Message content validation and length restrictions.
-- MongoDB ObjectId validation.
-- Pagination input validation.
-
-### 4. Message Management & Access Control
-
+### 4. Messaging System
 - Send messages to registered users.
 - Retrieve received messages.
 - Retrieve sent messages.
 - Mark messages as read.
 - Delete received messages.
 - Retrieve unread message counts.
-- Pagination for received and sent messages.
-- Sorting messages by creation date.
-- Prevent users from accessing messages belonging to other users.
-- Prevent users from marking or deleting messages they do not own.
-- Prevent sending messages to the same account.
-- Restrict message queries using the authenticated user's ID.
+- Retrieve message activity for the last 7 days.
+- Paginated message retrieval.
+- Sort messages by creation date.
+- Restrict access to messages based on authenticated user ownership.
 
-### 5. Profile Management
+## Security & Backend Improvements
 
-- Update user profile information.
-- Upload profile pictures.
-- Protect profile endpoints using JWT authentication.
-- Restrict profile updates to permitted fields.
-- Validate uploaded image extensions and MIME types.
-- Verify actual image content using Magic Bytes.
-- Allow JPG, JPEG, PNG, and WEBP formats only.
-- Restrict profile picture uploads to a maximum size of 5 MB.
-- Allow only one uploaded file per request.
-- Generate unique filenames to prevent filename collisions.
-- Safely remove newly uploaded files when database updates fail.
-- Delete previous profile pictures only after successful database updates.
-- Restrict file deletion to the profile upload directory.
+### 1. Input Validation
+Implemented request validation using **Zod**.
 
-### 6. Database & Performance
+Validation schemas include:
+- registerSchema
+- loginSchema
+- googleLoginSchema
+- verifyEmailSchema
+- forgotPasswordSchema
+- verifyResetOTPSchema
+- resetPasswordSchema
+- updateProfileSchema
+- changePasswordSchema
 
+Additional validation:
+- Email normalization and validation.
+- Password length and complexity requirements.
+- OTP format validation (6 digits).
+- Name length restrictions.
+- Age validation.
+- Rejection of unexpected request fields using .strict().
+- Prevention of empty profile updates.
+- Message content validation and length restrictions.
+- MongoDB ObjectId validation.
+- Pagination input validation.
+
+### 2. Message Access Control
+- Users can only access their own received and sent messages.
+- Users cannot mark or delete messages they do not own.
+- Users cannot send messages to their own accounts.
+- Message queries are restricted using the authenticated user's ID.
+
+### 3. File Upload Security
+- Cloudinary integration for profile picture storage.
+- Image validation using file extensions and MIME types.
+- Verification of actual image content using Magic Bytes.
+- Support for JPG, JPEG, PNG, and WEBP formats only.
+- Maximum upload size of 5 MB.
+- Single-file upload restriction.
+- Cleanup of newly uploaded images when database updates fail.
+- Previous images are deleted only after successful database updates.
+
+### 4. Database & Performance
 - MongoDB integration using Mongoose.
 - Redis Cloud integration.
 - Database indexes for message queries:
-  - `receiver_1_createdAt_-1`
-  - `sender_1_createdAt_-1`
-  - `receiver_1_isRead_1`
+  - receiver_1_createdAt_-1
+  - sender_1_createdAt_-1
+  - receiver_1_isRead_1
 - Paginated database queries.
-- Parallel execution of message count and retrieval queries using `Promise.all()`.
+- Parallel execution of message count and retrieval queries using Promise.all().
 - Mongoose validation and database error handling.
 
-### 7. Security Middleware & API Protection
-
-- **Helmet.js** for HTTP security headers.
-- **CORS protection** with explicitly allowed frontend origins.
-- **Express Rate Limit** for global and sensitive authentication endpoints.
+### 5. Security Middleware & API Protection
+- Helmet.js for HTTP security headers.
+- CORS protection with explicitly allowed frontend origins.
+- Express Rate Limit for global and sensitive endpoints.
 - JSON request body size restrictions.
-- Centralized error handling.
 - Protected API routes using authentication middleware.
-- Generic production error responses to prevent exposing internal implementation details.
+- Centralized error handling.
+- Generic production error responses.
 - Handling of malformed JSON, Mongoose errors, duplicate MongoDB keys, and Multer upload errors.
 
 #### Rate Limiting Configuration
@@ -119,26 +123,163 @@ Additional validation features:
 | Forgot Password | 5 requests per hour |
 | Profile Picture Upload | 10 requests per 15 minutes |
 
-Excessive requests receive an HTTP `429 Too Many Requests` response.
+Excessive requests receive an HTTP 429 Too Many Requests response.
 
-### 8. Email Security
-
+### 6. Email Security
 - SMTP configuration using environment variables.
 - Gmail integration through Nodemailer.
 - No intentional logging of email passwords or SMTP credentials.
 - Sanitized email delivery errors.
-- Generic email failure messages to avoid exposing sensitive SMTP information.
+- Generic email failure messages.
 
-### 9. Environment Variables & Git Protection
-
+### 7. Environment Variables & Git Protection
 - Sensitive configuration stored in environment variables.
-- `.env` and `.env.*` files excluded through `.gitignore`.
-- `.env.example` used to document required configuration without exposing actual credentials.
-- `node_modules`, uploaded files, logs, and other generated files excluded from Git.
+- .env files excluded through .gitignore.
+- .env.example used to document required configuration.
+- node_modules, logs, and generated files excluded from Git.
+- No production credentials committed to the repository.
 
-### 10. Security Testing
+### 8. Dependency Security
+- Dependency vulnerability checks using npm audit.
+- Resolved the reported `minimatch` vulnerability using npm dependency overrides.
+- Verified the installed dependency tree.
+- Latest reported audit result: **0 vulnerabilities**.
 
-Security-related behavior was tested using **Postman**.
+## API Documentation
+
+The API is organized into authentication and messaging endpoints.
+
+**Base URL (Production):**
+
+
+https://saraha-app-backend-seven.vercel.app
+
+The following endpoint paths are relative to their respective router mounts.
+
+### Authentication Endpoints
+
+| Method | Endpoint | Authentication | Description |
+|---|---|---|---|
+| POST | `/auth/register` | No | Register a new user |
+| POST | `/auth/verify-email` | No | Verify email using OTP |
+| POST | `/auth/login` | No | Authenticate user |
+| POST | `/auth/googleLogin` | No | Login using Google OAuth |
+| POST | `/auth/forgot-password` | No | Request password reset |
+| POST | `/auth/verify-reset-otp` | No | Verify password reset OTP |
+| PATCH | `/auth/reset-password` | No | Reset account password |
+| GET | `/auth/me` | Yes | Get current authenticated user |
+| GET | `/auth/search` | Yes | Search registered users |
+| PATCH | `/auth/profile` | Yes | Update user profile |
+| POST | `/auth/profile-picture` | Yes | Upload profile picture |
+| PATCH | `/auth/change-password` | Yes | Change account password |
+| POST | `/auth/logout-all-devices` | Yes | Invalidate all active sessions |
+
+### Message Endpoints
+
+All message endpoints require JWT authentication.
+
+| Method | Endpoint | Authentication | Description |
+|---|---|---|---|
+| POST | `/messages` | Yes | Send a message |
+| GET | `/messages/my-messages` | Yes | Retrieve received messages |
+| GET | `/messages/sent-messages` | Yes | Retrieve sent messages |
+| GET | `/messages/unread-count` | Yes | Get unread messages count |
+| GET | `/messages/activity` | Yes | Get message activity for the last 7 days |
+| PATCH | `/messages/:messageId/read` | Yes | Mark a message as read |
+| DELETE | `/messages/:messageId` | Yes | Delete a received message |
+
+### Authentication Header
+
+Protected endpoints require a JWT access token.
+
+Authorization: Bearer YOUR_ACCESS_TOKEN
+
+### Profile Picture Upload
+
+The profile picture endpoint accepts `multipart/form-data`.
+
+| Field | Type | Description |
+|---|---|---|
+| `profilePicture` | File | Profile image (JPG, JPEG, PNG, or WEBP) |
+
+Maximum file size: **5 MB**.
+
+### Complete Postman Documentation
+
+The Postman collection includes request bodies, headers, authentication requirements, and response examples for testing the API.
+
+**[View Saraha API Documentation on Postman](https://satellite-candidate-13369262-s-team.postman.co/workspace/assignment_5~852d63fb-8a3f-4ca0-8d22-f1682dbba3da/collection/34354335-a348a638-fcc2-47fa-9418-f569335b56b9?action=share&source=copy-link&creator=34354335)**
+
+## Installation & Setup
+
+### 1. Clone the Repository
+
+git clone https://github.com/3mmar3tman/saraha-backend.git
+
+### 2. Navigate to the Project Directory
+
+cd saraha-backend
+
+### 3. Install Dependencies
+
+npm install
+
+### 4. Configure Environment Variables
+
+Create a `.env` file in the backend root directory.
+
+Use `.env.example` as a reference and configure the required values for:
+
+- MongoDB connection.
+- Redis Cloud connection.
+- JWT secret.
+- Email SMTP configuration.
+- Google OAuth credentials.
+- Cloudinary configuration.
+- Server port.
+- Frontend allowed origins.
+
+Never commit your actual `.env` file or expose private credentials.
+
+### 5. Run the Application
+
+Use the development or production script defined in `package.json`.
+
+For example, if the development script is configured:
+
+npm run dev
+
+## Technologies Used
+
+| Technology | Purpose |
+|---|---|
+| Node.js | JavaScript runtime |
+| Express.js | REST API framework |
+| MongoDB | NoSQL database |
+| Mongoose | MongoDB object modeling |
+| Redis Cloud | Redis integration |
+| JWT | Authentication |
+| bcrypt | Password hashing |
+| Zod | Request validation |
+| Nodemailer | Email delivery |
+| Multer | File upload handling |
+| file-type | File content detection |
+| Cloudinary | Profile image storage |
+| Helmet.js | HTTP security headers |
+| Express Rate Limit | API rate limiting |
+| Google OAuth | Google authentication |
+
+## Deployment
+
+The backend is deployed on Vercel.
+
+**Production API:**
+
+https://saraha-app-backend-seven.vercel.app
+
+## Security Testing
+
+Security-related behavior was tested using Postman.
 
 | Test Case | Expected Result |
 |---|---|
@@ -157,61 +298,12 @@ Security-related behavior was tested using **Postman**.
 | Trigger internal error in production | Generic HTTP 500 response |
 | Replace existing profile picture | New image saved and old image cleaned up |
 
-### 11. Dependency Security
+## Security Notes
 
-- Dependency vulnerability checks using `npm audit`.
-- Resolved the reported `minimatch` vulnerability using npm dependency overrides.
-- Verified the installed dependency tree.
-- Latest audit result: **0 vulnerabilities**.
+Security measures are designed to reduce common API risks, including brute-force attempts, unauthorized access, malformed requests, account enumeration, and malicious file uploads.
 
-### 12. API Endpoints
+For production environments, HTTPS, secure environment configuration, monitoring, regular dependency audits, and appropriate infrastructure-level protections are recommended.
 
-#### Authentication
+## License
 
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/auth/register` | Register a new user |
-| POST | `/auth/verify-email` | Verify email using OTP |
-| POST | `/auth/login` | User login |
-| POST | `/auth/googleLogin` | Google authentication |
-| POST | `/auth/forgot-password` | Request password reset |
-| POST | `/auth/verify-reset-otp` | Verify password reset OTP |
-| PATCH | `/auth/reset-password` | Reset password |
-| PATCH | `/auth/profile` | Update user profile |
-| POST | `/auth/profile-picture` | Upload profile picture |
-
-#### Messages
-
-All message endpoints require authentication.
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/messages` | Send a message |
-| GET | `/messages/my-messages` | Get received messages |
-| GET | `/messages/sent-messages` | Get sent messages |
-| GET | `/messages/unread-count` | Get unread messages count |
-| PATCH | `/messages/:messageId/read` | Mark a message as read |
-| DELETE | `/messages/:messageId` | Delete a received message |
-
-### 13. Technologies Used
-
-- Node.js
-- Express.js
-- MongoDB
-- Mongoose
-- Redis
-- JSON Web Tokens (JWT)
-- bcrypt
-- Zod
-- Nodemailer
-- Multer
-- file-type
-- Helmet
-- Express Rate Limit
-- Google OAuth
-
-### Security Notes
-
-Security measures are designed to reduce common API risks, including brute-force attempts, unauthorized access, malformed requests, and malicious file uploads.
-
-For production deployment, HTTPS, secure environment configuration, monitoring, regular dependency audits, and appropriate infrastructure-level protections are also recommended.
+This project is available for educational and portfolio purposes.
