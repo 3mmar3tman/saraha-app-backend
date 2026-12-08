@@ -80,6 +80,7 @@ Additional validation:
 - Users cannot mark or delete messages they do not own.
 - Users cannot send messages to their own accounts.
 - Message queries are restricted using the authenticated user's ID.
+- Received messages are anonymous: sender identity is never included in received-message or mark-as-read responses.
 
 ### 3. File Upload Security
 - Cloudinary integration for profile picture storage.
@@ -187,6 +188,23 @@ All message endpoints require JWT authentication.
 | GET | `/messages/activity` | Yes | Get message activity for the last 7 days |
 | PATCH | `/messages/:messageId/read` | Yes | Mark a message as read |
 | DELETE | `/messages/:messageId` | Yes | Delete a received message |
+
+#### Received Message Response (Anonymous)
+
+`GET /messages/my-messages` and `PATCH /messages/:messageId/read` never expose sender identity. Each message in `data` contains only:
+
+```json
+{
+  "_id": "67a1f0c2e4b0a1b2c3d4e5f6",
+  "content": "Hello there",
+  "isRead": false,
+  "createdAt": "2026-01-01T00:00:00.000Z"
+}
+```
+
+The `sender`, `receiver`, and `updatedAt` fields are intentionally omitted. This is a breaking change for clients that previously relied on the populated `sender` object or the `receiver` field in received-message responses.
+
+`GET /messages/sent-messages` is unchanged: because the caller authored those messages, each item still includes `sender` (the caller's ID) and the populated `receiver` (`_id`, `name`, `profilePicture`).
 
 ### Authentication Header
 

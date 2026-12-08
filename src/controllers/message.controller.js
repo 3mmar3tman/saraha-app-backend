@@ -36,6 +36,14 @@ const validateMessageId = (messageId) => {
   }
 };
 
+// Shape a received message so recipients never see sender identity.
+const toAnonymousReceivedMessage = (message) => ({
+  _id: message._id,
+  content: message.content,
+  isRead: message.isRead,
+  createdAt: message.createdAt,
+});
+
 // Send message
 const sendMessage = async (req, res, next) => {
   try {
@@ -103,11 +111,10 @@ const getMyMessages = async (req, res, next) => {
     const [totalMessages, messages] = await Promise.all([
       Message.countDocuments(filter),
       Message.find(filter)
-        .select("-__v")
+        .select("_id content isRead createdAt")
         .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
-        .limit(limit)
-        .populate("sender", "name profilePicture"),
+        .limit(limit),
     ]);
 
     const totalPages = Math.ceil(totalMessages / limit);
@@ -123,7 +130,7 @@ const getMyMessages = async (req, res, next) => {
         hasPreviousPage: page > 1 && totalPages > 0,
       },
       results: messages.length,
-      data: messages,
+      data: messages.map(toAnonymousReceivedMessage),
     });
   } catch (error) {
     next(error);
@@ -149,7 +156,7 @@ const markMessageAsRead = async (req, res, next) => {
         new: true,
         runValidators: true,
       }
-    ).select("-__v");
+    ).select("_id content isRead createdAt");
 
     if (!message) {
       throw new AppError("Message not found", 404);
@@ -158,7 +165,7 @@ const markMessageAsRead = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: "Message marked as read",
-      data: message,
+      data: toAnonymousReceivedMessage(message),
     });
   } catch (error) {
     next(error);
@@ -312,6 +319,7 @@ const deleteMessage = async (req, res, next) => {
 module.exports = {
   sendMessage,
   getMyMessages,
+  toAnonymousReceivedMessage,
   getSentMessages,
   markMessageAsRead,
   getUnreadMessagesCount,
