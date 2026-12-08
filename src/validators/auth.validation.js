@@ -129,6 +129,15 @@ const googleLoginSchema = z
   })
   .strict();
 
+// User search validation
+const searchUsersSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Search name is required")
+    .max(50, "Search name must not exceed 50 characters"),
+});
+
 module.exports = {
   registerSchema,
   updateProfileSchema,
@@ -139,4 +148,5 @@ module.exports = {
   verifyResetOTPSchema,
   resetPasswordSchema,
   changePasswordSchema,
+  searchUsersSchema,
 };

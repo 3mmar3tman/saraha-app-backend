@@ -27,6 +27,7 @@ const {
 } = require("../middlewares/rateLimit.middleware");
 
 const validate = require("../middlewares/validation.middleware");
+const validateQuery = validate.validateQuery;
 
 const {
   registerSchema,
@@ -38,6 +39,7 @@ const {
   verifyResetOTPSchema,
   resetPasswordSchema,
   changePasswordSchema,
+  searchUsersSchema,
 } = require("../validators/auth.validation");
 
 const upload = require("../middlewares/upload.middleware");
@@ -120,7 +122,12 @@ router.patch(
 router.get("/me", authMiddleware, getMe);
 
 // Search users
-router.get("/search", authMiddleware, searchUsers);
+router.get(
+  "/search",
+  authMiddleware,
+  validateQuery(searchUsersSchema),
+  searchUsers
+);
 
 // Change password
 router.patch(

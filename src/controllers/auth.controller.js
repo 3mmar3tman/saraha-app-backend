@@ -4,6 +4,7 @@ const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 const User = require("../models/user.model");
 const AppError = require("../utils/AppError");
+const escapeRegex = require("../utils/escapeRegex");
 const googleClient = require("../config/google.config");
 const jwt = require("jsonwebtoken");
 const cloudinary = require("../config/cloudinary");
@@ -632,20 +633,21 @@ const resetPassword = async (req, res, next) => {
 
 const searchUsers = async (req, res, next) => {
   try {
-    const { name } = req.query;
+    const name = req.validatedQuery?.name;
 
-    if (!name || !name.trim()) {
+    if (typeof name !== "string" || !name.trim()) {
       throw new AppError("Search name is required", 400);
     }
- 
-const users = await User.find({
-  name: { $regex: name.trim(), $options: "i" },
-  _id: { $ne: req.user.id },
-  isVerified: true,
-})
-  .select("name profilePicture")
-  .limit(10);
 
+    const searchTerm = escapeRegex(name.trim());
+
+    const users = await User.find({
+      name: { $regex: searchTerm, $options: "i" },
+      _id: { $ne: req.user.id },
+      isVerified: true,
+    })
+      .select("name profilePicture")
+      .limit(10);
 
     res.status(200).json({
       success: true,
