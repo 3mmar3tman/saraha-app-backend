@@ -589,19 +589,40 @@ const resetPassword = async (req, res, next) => {
     }
 
     // 4. Hash new password
-    user.password = await bcrypt.hash(newPassword, 12);
+    const hashedPassword = await bcrypt.hash(newPassword, 12);
 
-    // 5. Clear reset token
-    user.passwordResetToken = null;
-    user.passwordResetTokenExpires = null;
+    // 5. Update the password, consume the reset token, and bump the token
+    //    version atomically. The filter re-checks the reset token so a
+    //    concurrent request cannot replay it.
+    const updatedUser = await User.findOneAndUpdate(
+      {
+        _id: user._id,
+        passwordResetToken: hashedResetToken,
+        passwordResetTokenExpires: { $gt: new Date() },
+      },
+      {
+        $set: {
+          password: hashedPassword,
+          passwordResetToken: null,
+          passwordResetTokenExpires: null,
+        },
+        $inc: { tokenVersion: 1 },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
 
-    // 6. Save changes
-    await user.save();
+    if (!updatedUser) {
+      throw new AppError("Invalid or expired reset token", 400);
+    }
 
-    // 7. Response
+    // 6. Response. No token is returned: every existing session is invalid
+    //    and the user must log in again.
     res.status(200).json({
       success: true,
-      message: "Password reset successfully",
+      message: "Password reset successfully. Please login again.",
     });
 
   } catch (error) {
@@ -667,15 +688,44 @@ const changePassword = async (req, res, next) => {
     }
 
     // 4. Hash new password
-    user.password = await bcrypt.hash(newPassword, 12);
+    const hashedPassword = await bcrypt.hash(newPassword, 12);
 
-    // 5. Save updated password
-    await user.save();
+    // 5. Update the password and bump the token version atomically.
+    //    All previously issued tokens keep the old version and become invalid.
+    const updatedUser = await User.findByIdAndUpdate(
+      req.user.id,
+      {
+        $set: { password: hashedPassword },
+        $inc: { tokenVersion: 1 },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
 
-    // 6. Send response
+    if (!updatedUser) {
+      throw new AppError("User not found", 404);
+    }
+
+    // 6. Issue a fresh token for the current device using the new version.
+    //    Other devices still hold the old version and will be rejected.
+    const token = jwt.sign(
+      {
+        id: updatedUser._id,
+        tokenVersion: updatedUser.tokenVersion || 0,
+      },
+      process.env.JWT_SECRET,
+      {
+        expiresIn: process.env.JWT_EXPIRES_IN || "7d",
+      }
+    );
+
+    // 7. Send response
     return res.status(200).json({
       success: true,
-      message: "Password changed successfully",
+      message: "Password changed successfully. Other devices have been logged out.",
+      token,
     });
   } catch (error) {
     next(error);

@@ -287,9 +287,11 @@ x-reset-token: YOUR_RESET_TOKEN
 5. Hash the reset token using SHA-256.
 6. Find the user with a matching, unexpired reset token.
 7. Hash the new password using bcrypt with 12 salt rounds.
-8. Clear the reset token and its expiration.
-9. Save the updated user.
-10. Return a successful response.
+8. Atomically update the password, clear the reset token and its expiration, and increment `tokenVersion`.
+9. Reject the request if the reset token was already consumed (prevents replay).
+10. Return a successful response without a JWT.
+
+Every previously issued JWT carries the old `tokenVersion` and is rejected by the authentication middleware. The user must log in again.
 
 Reset tokens are single-use because their stored values are cleared after a successful password reset.
 
@@ -309,8 +311,11 @@ This endpoint allows authenticated users to change their current password.
 4. Compare the submitted current password with the stored hash.
 5. Reject incorrect current passwords.
 6. Hash the new password using bcrypt with 12 salt rounds.
-7. Save the updated password.
-8. Return a successful response.
+7. Atomically update the password and increment `tokenVersion`.
+8. Sign a fresh JWT containing the new `tokenVersion` for the current device.
+9. Return a successful response with the new JWT.
+
+All other devices keep tokens with the old `tokenVersion` and are signed out on their next request. The current device remains logged in with the rotated token.
 
 ### Google-only Accounts
 
@@ -348,6 +353,10 @@ When those tokens are used again, the authentication middleware rejects them bec
 
 The user must log in again to receive a token containing the new version.
 
+### Single-Device Logout
+
+Single-device logout is handled client-side by removing the stored JWT. Because JWTs are stateless, a copy of the token obtained before logout remains valid until it expires. Use logout-all-devices to revoke every issued token; per-device revocation would require storing per-session identifiers.
+
 ---
 
 ## 13. Authentication Security Summary
@@ -364,7 +373,7 @@ The user must log in again to receive a token containing the new version.
 | Password reset token | Cryptographically secure random token, SHA-256 hashed in database |
 | OTP expiration | 10 minutes |
 | Reset token expiration | 10 minutes |
-| Session invalidation | Token versioning |
+| Session invalidation | Token versioning on password change, password reset, and logout-all-devices |
 | Protected endpoints | Authentication middleware |
 | Google authentication | Google ID Token verification |
 
@@ -392,8 +401,9 @@ The user must log in again to receive a token containing the new version.
 
 ## 15. Important Implementation Notes
 
-- Password changes and password resets update the stored password but do not currently increment `tokenVersion`.
-- Only the logout-all-devices operation explicitly increments `tokenVersion`.
+- Password changes, password resets, and logout-all-devices all increment `tokenVersion`.
+- Password changes return a fresh JWT so the current device stays logged in; all other devices are invalidated.
+- Password resets return no JWT, so every session is invalidated and the user must log in again.
 - JWT authentication checks the user against MongoDB on each protected request.
 - Sensitive user fields are excluded from normal Mongoose queries using `select: false`.
 - The reset token is returned to the client only after successful OTP verification.

@@ -58,7 +58,7 @@ if (!user) {
 }
 
 // Check token version
-if (decoded.tokenVersion !== user.tokenVersion) {
+if (decoded.tokenVersion !== (user.tokenVersion || 0)) {
   return res.status(401).json({
     success: false,
     message: "Session expired. Please login again.",
